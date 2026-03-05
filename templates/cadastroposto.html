@@ -1,0 +1,40 @@
+{{ define "content" }}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-success text-white py-3">
+                <h5 class="mb-0">⚙️ Cadastrar Posto de Trabalho</h5>
+            </div>
+            <div class="card-body p-4">
+                <form action="/postos/salvar" method="POST">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Vincular à Fábrica</label>
+                        <select name="fabrica_id" class="form-select" required>
+                            <option value="" disabled selected>Selecione a unidade...</option>
+                            {{ range .Fabricas }}
+                                <option value="{{ .ID }}">{{ .Nome }}</option>
+                            {{ end }}
+                        </select>
+                        <div class="form-text">O posto deve pertencer a uma unidade fabril ativa.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="nome" class="form-label fw-bold">Identificação do Posto</label>
+                        <input type="text" name="nome" id="nome" class="form-control" placeholder="Ex: Linha de Montagem 01" required>
+                    </div>
+                    
+                    <div class="mb-4 form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="status" id="status" checked>
+                        <label class="form-check-label" for="status">Posto Operacional</label>
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-success">Finalizar Cadastro</button>
+                        <a href="/" class="btn btn-light text-muted">Voltar ao Dashboard</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{{ end }}

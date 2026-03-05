@@ -1,0 +1,198 @@
+{{ define "content" }}
+<link rel="stylesheet" href="/static/css/bootstrap.min.css">
+<link rel="stylesheet" href="/static/icons/bootstrap-icons.css">
+
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-dark">
+            <i class="bi bi-bar-chart-steps text-primary"></i> Painel de Produção Industrial
+        </h2>
+        <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+            <i class="bi bi-printer"></i> Imprimir Relatório
+        </button>
+        <a href="/relatorios/parada" class="btn btn-warning">
+            <button class="btn btn-outline-secondary btn-sm">Relatório de Parada</button>
+        </a>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4 bg-light">
+        <div class="card-body">
+            <form action="/relatorios/producao" method="GET" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold text-muted">PERÍODO</label>
+                    <div class="input-group shadow-sm">
+                        <input type="date" name="inicio" class="form-control border-0">
+                        <span class="input-group-text border-0 bg-white">até</span>
+                        <input type="date" name="fim" class="form-control border-0">
+                    </div>
+                </div>
+                <div class="col-md-2 d-grid">
+                    <button type="submit" class="btn btn-primary shadow-sm">
+                        <i class="bi bi-funnel-fill"></i> Filtrar Dados
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+        <!-- Gráfico de linha - fora do row acima, largura total -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 fw-bold text-dark">Tempo de Ciclo por Intervalo</h6>
+                    <span class="badge bg-warning-subtle text-warning rounded-pill px-3">Seg/un</span>
+                </div>
+                <div class="card-body">
+                    <div style="position: relative; height:300px;">
+                        <canvas id="cicloChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-8">
+        <div class="col-lg-8">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 fw-bold text-dark">Volume por Intervalo</h6>
+                    <span class="badge bg-info-subtle text-info rounded-pill px-3">Live Data</span>
+                </div>
+                <div class="card-body">
+                    <div style="position: relative; height:350px;">
+                        <canvas id="productionChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráfico de Linha - Tempo de Ciclo -->
+
+        
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white border-0 py-3">
+                    <h6 class="m-0 fw-bold text-dark">Produção por Posto</h6>
+                </div>
+                <div class="list-group list-group-flush small">
+                    {{ range .RankingPostos }}
+                    <div class="list-group-item d-flex justify-content-between align-items-center py-3">
+                        <div class="d-flex flex-column">
+                            <span class="fw-semibold text-secondary">ID do Posto: {{ .PostoID }}</span>
+                            <small class="text-muted">Ciclo: {{ printf "%.2f" .TempoCiclo }} Segundos</small>
+                            <small class="text-muted" style="font-size: 0.7rem;">{{ .Intervalo }}</small>
+                        </div>
+                        <span class="badge bg-primary rounded-pill fw-bold" style="font-size: 0.9rem;">
+                             {{ .Total }} un
+                        </span>
+                    </div>
+                    {{ end }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/js/chart.js"></script>
+<script>
+  let chartInstance = null;
+
+    function renderChart(labels, dataValues) {
+        const ctx = document.getElementById('productionChart').getContext('2d');
+
+        if (chartInstance) {
+            chartInstance.destroy();
+        }
+
+        chartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Tempo de Ciclo Segundo',
+                    data: dataValues,
+                    backgroundColor: '#0d6efd',
+                    borderColor: '#0b5ed7',
+                    borderWidth: 1,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#f1f5f9' },
+                        title: { display: true, text: 'Quantidade Produzida' }
+                    },
+                    x: {
+                        grid: { display: false },
+                        ticks: { maxRotation: 45, minRotation: 30 },
+                        title: { display: true, text: 'Intervalo / Posto' }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (item) => ` ${item.raw}`
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Dados do gráfico de ciclo injetados pelo Go
+    const labelsCiclo  = {{ .LabelsGrafico | json }};
+    const dadosCiclo   = {{ .DadosCiclo | json }};
+
+    const ctxCiclo = document.getElementById('cicloChart').getContext('2d');
+    new Chart(ctxCiclo, {
+        type: 'line',
+        data: {
+            labels: labelsCiclo,
+            datasets: [{
+                label: 'Tempo de Ciclo (s)',
+                data: dadosCiclo,
+                borderColor: '#fd7e14',
+                backgroundColor: 'rgba(253, 126, 20, 0.08)',
+                borderWidth: 2,
+                pointRadius: 4,
+                pointBackgroundColor: '#fd7e14',
+                tension: 0.3,
+                fill: true,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    grid: { color: '#f1f5f9' },
+                    title: { display: true, text: 'Segundos por unidade' }
+                },
+                x: {
+                    grid: { display: false },
+                    ticks: { maxRotation: 45, minRotation: 30 },
+                    title: { display: true, text: 'Intervalo / Posto' }
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (item) => ` ${item.raw.toFixed(2)} s/un`
+                    }
+                }
+            }
+        }
+    });
+
+    // ✅ Chamada que estava faltando
+    renderChart({{ .LabelsGrafico | json }}, {{ .DadosGrafico | json }});
+</script>
+{{ end }}

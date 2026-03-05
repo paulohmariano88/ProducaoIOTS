@@ -1,0 +1,377 @@
+{{ define "content" }}
+<link rel="stylesheet" href="/static/css/bootstrap.min.css">
+<link rel="stylesheet" href="/static/icons/bootstrap-icons.css">
+
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-dark">
+            <i class="bi bi-stopwatch text-danger"></i> Relatório de Paradas e Disponibilidade
+        </h2>
+        <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+            <i class="bi bi-printer"></i> Imprimir Relatório
+        </button>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 fw-bold text-dark">
+                        Status do Turno Atual
+                    </h6>
+                    <span class="badge bg-danger-subtle text-danger rounded-pill px-3">
+                        <span class="spinner-grow spinner-grow-sm text-danger" role="status" aria-hidden="true" style="width: 0.5rem; height: 0.5rem;"></span>
+                        Atualização Live
+                    </span>
+                </div>
+                <div class="card-body">
+                    <div style="position: relative; height:120px;">
+                        <canvas id="disponibilidadeChart"></canvas>
+                    </div>
+                </div>
+                <div class="card-footer bg-white border-0 text-muted small text-end" id="resumoParadas">
+                    Carregando status...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 fw-bold text-dark">
+                        <i class="bi bi-bar-chart-line text-primary"></i> Produção vs Paradas (Por Hora)
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div style="position: relative; height:250px;">
+                        <canvas id="horaChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-5">
+        <div class="col-12">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3 border-0">
+                    <h6 class="m-0 fw-bold text-dark">
+                        <i class="bi bi-list-check text-primary"></i> Registro Detalhado de Paradas
+                    </h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="text-center px-4">ID Posto</th>
+                                    <th>Início da Parada</th>
+                                    <th>Retorno à Produção</th>
+                                    <th>Duração</th>
+                                    <th>Status Atual</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabelaParadasBody">
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-4">Carregando registros...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/js/chart.js"></script>
+<script>
+    const TEMPO_TURNO_MINUTOS = 480; 
+    const HORA_INICIO_TURNO = 8; // Turno começando às 08:00
+
+    let chartParadasInstance = null;
+    let chartHoraInstance = null; 
+
+    // INJEÇÃO DIRETA DO GO 
+    const paradasData = {{ .Paradas | json }};
+
+    function processarDadosEGerarGrafico(dados) {
+        let tempoParadoMinutos = 0;
+        const agora = new Date();
+        
+        // Define o exato momento de início do turno no dia de hoje
+        const inicioTurnoDate = new Date(agora);
+        inicioTurnoDate.setHours(HORA_INICIO_TURNO, 0, 0, 0);
+
+        let htmlTabela = ""; 
+        let paradasPorHora = new Array(24).fill(0);
+        
+        // --- PREPARAÇÃO PARA A LINHA DO TEMPO (Gráfico 1) ---
+        let timelineDatasets = [];
+        let ponteiroMinutos = 0; // Vai varrer a barra do minuto 0 até o minuto atual
+
+        // Precisamos garantir que as paradas estejam em ordem cronológica (da mais antiga para a mais nova)
+        let paradasOrdenadas = [];
+        if (dados && dados.length > 0) {
+            paradasOrdenadas = [...dados].sort((a, b) => new Date(a.dt_inicial) - new Date(b.dt_inicial));
+        }
+
+        if (paradasOrdenadas.length > 0) {
+            paradasOrdenadas.forEach(p => {
+                const inicio = new Date(p.dt_inicial);
+                let fim = agora; 
+                let statusBadge = '<span class="badge bg-danger">Parado Agora</span>';
+                let fimFormatado = '---';
+
+                if (p.dt_final) {
+                    if (p.dt_final.Valid && p.dt_final.Time) {
+                        fim = new Date(p.dt_final.Time);
+                        fimFormatado = fim.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                        statusBadge = '<span class="badge bg-success">Produzindo</span>';
+                    } else if (typeof p.dt_final === 'string' && p.dt_final.trim() !== "" && p.dt_final !== "0001-01-01T00:00:00Z") {
+                        fim = new Date(p.dt_final);
+                        fimFormatado = fim.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                        statusBadge = '<span class="badge bg-success">Produzindo</span>';
+                    }
+                }
+
+                const diferencaMs = Math.max(0, fim - inicio);
+                const duracaoMinutos = (diferencaMs / 1000 / 60);
+                tempoParadoMinutos += duracaoMinutos;
+
+                // --- LÓGICA DA LINHA DO TEMPO EXATA ---
+                let minInicioParada = (inicio - inicioTurnoDate) / 60000;
+                let minFimParada = (fim - inicioTurnoDate) / 60000;
+
+                // Bloqueios de segurança caso a data saia do limite do turno
+                if(minInicioParada < 0) minInicioParada = 0;
+                if(minFimParada > TEMPO_TURNO_MINUTOS) minFimParada = TEMPO_TURNO_MINUTOS;
+
+                // 1. O espaço vazio antes dessa parada é TEMPO PRODUZINDO (Verde)
+                if (minInicioParada > ponteiroMinutos) {
+                    timelineDatasets.push({
+                        label: 'Produzindo',
+                        data: [[ponteiroMinutos, minInicioParada]],
+                        backgroundColor: '#198754',
+                        barPercentage: 0.6
+                    });
+                }
+
+                // 2. Registra o bloco da PARADA (Vermelho) exatamente no minuto que aconteceu
+                timelineDatasets.push({
+                    label: 'Parado',
+                    data: [[minInicioParada, minFimParada]],
+                    backgroundColor: '#dc3545',
+                    barPercentage: 0.6
+                });
+
+                // Avança o ponteiro do tempo
+                ponteiroMinutos = Math.max(ponteiroMinutos, minFimParada);
+
+                // --- LÓGICA DE FATIAMENTO POR HORA (Para o Gráfico 2) ---
+                let tempoAtual = new Date(inicio);
+                while (tempoAtual < fim) {
+                    let horaC = tempoAtual.getHours();
+                    let proximaHora = new Date(tempoAtual);
+                    proximaHora.setHours(horaC + 1, 0, 0, 0); 
+                    let fimDoBloco = (fim < proximaHora) ? fim : proximaHora;
+                    let duracaoBlocoMinutos = (fimDoBloco - tempoAtual) / 1000 / 60;
+                    paradasPorHora[horaC] += duracaoBlocoMinutos;
+                    tempoAtual = fimDoBloco; 
+                }
+
+                const inicioFormatado = inicio.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                const idPosto = (p.id_posto && p.id_posto.id !== undefined) ? p.id_posto.id : p.id_posto;
+
+                htmlTabela += `
+                    <tr>
+                        <td class="text-center fw-bold text-secondary px-4">#${idPosto}</td>
+                        <td>${inicioFormatado}</td>
+                        <td>${fimFormatado}</td>
+                        <td class="fw-semibold">${Math.round(duracaoMinutos)} min</td>
+                        <td>${statusBadge}</td>
+                    </tr>
+                `;
+            });
+        } else {
+            htmlTabela = `<tr><td colspan="5" class="text-center text-muted py-4">Nenhuma parada registrada neste turno.</td></tr>`;
+        }
+
+        // --- PREENCHE O RESTANTE DA LINHA DO TEMPO (Gráfico 1) ---
+        let minutoAtualReal = (agora - inicioTurnoDate) / 60000;
+        if(minutoAtualReal > TEMPO_TURNO_MINUTOS) minutoAtualReal = TEMPO_TURNO_MINUTOS;
+
+        // Se sobrou espaço verde até o horário de AGORA
+        if (ponteiroMinutos < minutoAtualReal) {
+            timelineDatasets.push({
+                label: 'Produzindo',
+                data: [[ponteiroMinutos, minutoAtualReal]],
+                backgroundColor: '#198754',
+                barPercentage: 0.6
+            });
+        }
+
+        // Pinta de Cinza o resto do turno que ainda é o "Futuro"
+        if (minutoAtualReal < TEMPO_TURNO_MINUTOS) {
+            timelineDatasets.push({
+                label: 'Aguardando (Futuro)',
+                data: [[minutoAtualReal, TEMPO_TURNO_MINUTOS]],
+                backgroundColor: '#e9ecef', // Cinza claro
+                barPercentage: 0.6
+            });
+        }
+
+        // --- PREPARAÇÃO DOS DADOS DO GRÁFICO POR HORA (Gráfico 2) ---
+        let labelsHora = [];
+        let dadosVerdeHora = [];
+        let dadosVermelhoHora = [];
+        let horaAtualMax = agora.getHours();
+
+        for (let i = HORA_INICIO_TURNO; i <= horaAtualMax; i++) {
+            labelsHora.push(i.toString().padStart(2, '0') + ":00"); 
+            let parado = paradasPorHora[i];
+            if (parado > 60) parado = 60; 
+            let tempoTotalDaHora = (i === horaAtualMax) ? agora.getMinutes() : 60;
+            let produzindo = tempoTotalDaHora - parado;
+            if (produzindo < 0) produzindo = 0;
+
+            dadosVermelhoHora.push(parado);
+            dadosVerdeHora.push(produzindo);
+        }
+
+        renderizarLinhaDoTempo(timelineDatasets, inicioTurnoDate);
+        renderizarGraficoPorHora(labelsHora, dadosVerdeHora, dadosVermelhoHora); 
+
+        document.getElementById('resumoParadas').innerHTML = 
+            `Tempo Parado Total: <strong class="text-danger">${Math.round(tempoParadoMinutos)} min</strong> / Turno: ${TEMPO_TURNO_MINUTOS} min`;
+        document.getElementById('tabelaParadasBody').innerHTML = htmlTabela;
+    }
+
+    // --- GRÁFICO 1: LINHA DO TEMPO EXATA ---
+    function renderizarLinhaDoTempo(datasetsConfig, inicioTurnoDate) {
+        const ctx = document.getElementById('disponibilidadeChart').getContext('2d');
+        if (chartParadasInstance) chartParadasInstance.destroy();
+
+        // Função auxiliar para converter o minuto da barra (ex: min 309) de volta para hora (ex: 13:09) no tooltip
+        const minParaHora = (min) => {
+            let dataFake = new Date(inicioTurnoDate.getTime() + min * 60000);
+            return dataFake.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        };
+
+        chartParadasInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Turno Atual'],
+                datasets: datasetsConfig // Passa os blocos flutuantes processados
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        min: 0,
+                        max: TEMPO_TURNO_MINUTOS,
+                        grid: { color: '#f1f5f9' },
+                        title: { display: true, text: 'Horário' },
+                        ticks: {
+                            stepSize: 60, // Força o gráfico a pular de 60 em 60 minutos (1 hora)
+                            callback: function(value) {
+                                // Pega o valor em minutos (ex: 0, 60, 120) e converte para hora real
+                                let horasAdicionais = Math.floor(value / 60);
+                                let minutosRestantes = value % 60;
+                                
+                                let horaReal = HORA_INICIO_TURNO + horasAdicionais;
+                                
+                                // Se o turno virar a meia noite (passar de 24h)
+                                if (horaReal >= 24) horaReal -= 24;
+                                
+                                // Formata para ficar bonito com 2 dígitos (ex: "08:00")
+                                let horaStr = horaReal.toString().padStart(2, '0');
+                                let minStr = minutosRestantes.toString().padStart(2, '0');
+                                
+                                return `${horaStr}:${minStr}`;
+                            }
+                        }
+                    },
+                    y: {
+                        stacked: true,
+                        grid: { display: false }
+                    }
+                },
+                plugins: {
+                    legend: { 
+                        position: 'top', 
+                        labels: { 
+                            boxWidth: 15,
+                            // Como enviamos vários blocos verdes e vermelhos, isso filtra para a legenda mostrar só 1 de cada
+                            filter: function(item, chart) {
+                                return item.datasetIndex === chart.datasets.findIndex(d => d.label === item.text);
+                            }
+                        } 
+                    },
+                    tooltip: { 
+                        callbacks: { 
+                            label: function(context) {
+                                let minInicio = context.raw[0];
+                                let minFim = context.raw[1];
+                                let duracao = Math.round(minFim - minInicio);
+                                return ` ${context.dataset.label}: ${minParaHora(minInicio)} às ${minParaHora(minFim)} (${duracao} min)`;
+                            }
+                        } 
+                    }
+                }
+            }
+        });
+    }
+
+    // --- GRÁFICO 2: BARRAS POR HORA ---
+    function renderizarGraficoPorHora(labels, dadosVerde, dadosVermelho) {
+        const ctx = document.getElementById('horaChart').getContext('2d');
+        if (chartHoraInstance) chartHoraInstance.destroy();
+
+        chartHoraInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: 'Produzindo (min)', data: dadosVerde, backgroundColor: '#198754', borderRadius: 2, barPercentage: 0.8 },
+                    { label: 'Parado (min)', data: dadosVermelho, backgroundColor: '#dc3545', borderRadius: 2, barPercentage: 0.8 }
+                ]
+            },
+            options: {
+                indexAxis: 'y', 
+                responsive: true, 
+                maintainAspectRatio: false,
+                scales: {
+                    x: { stacked: true, max: 60, grid: { color: '#f1f5f9' }, title: { display: true, text: 'Minutos da Hora' } },
+                    y: { stacked: true, grid: { display: false } }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: (context) => ` ${context.dataset.label}: ${Math.round(context.raw)} min` } }
+                }
+            }
+        });
+    }
+
+    // Inicialização
+    processarDadosEGerarGrafico(paradasData);
+
+    // Atualização Live Silenciosa (a cada 1 min)
+    setInterval(async () => {
+        try {
+            const response = await fetch('/relatorios/parada'); 
+            if (response.ok) {
+                const paradasAtualizadas = await response.json();
+                processarDadosEGerarGrafico(paradasAtualizadas);
+            }
+        } catch (error) {
+            console.error("Erro no Auto-Refresh:", error);
+        }
+    }, 60000); 
+
+</script>
+{{ end }}

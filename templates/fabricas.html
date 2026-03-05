@@ -1,0 +1,80 @@
+{{ define "content" }}
+
+    {{ if .ExibirSucesso }}
+    <div class="alert alert-success alert-dismissible fade show shadow-sm border-0" role="alert">
+        <div class="d-flex align-items-center">
+            <span class="fs-4 me-2">✅</span>
+            <div>
+                <strong>Sucesso!</strong> A fábrica foi cadastrada e salva no banco de dados.
+            </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {{ end }}
+
+    <div class="d-flex justify-content-between align-items-center mt-4 mb-4">
+        <div>
+            <h2 class="fw-bold mb-0">Unidades Fabris</h2>
+            <p class="text-muted small">Gerenciamento de plantas e status de operação</p>
+        </div>
+        <a href="/cadastrofabrica" class="btn btn-primary px-4 shadow-sm">
+            <i class="bi bi-plus-lg"></i> + Nova Fábrica
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">ID</th>
+                        <th>Nome da Fábrica</th>
+                        <th class="text-center">Status</th>
+                        <th class="text-end pe-4">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{ range .Fabricas }}
+                    <tr>
+                        <td class="ps-4 text-muted">#{{ .ID }}</td>
+                        <td>
+                            <span class="fw-semibold text-dark">{{ .Nome }}</span>
+                        </td>
+                        <td class="text-center">
+                            {{ if .Status }}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3">Ativa</span>
+                            {{ else }}
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3">Inativa</span>
+                            {{ end }}
+                        </td>
+                        <td class="text-end pe-4">
+                            <div class="btn-group" role="group">
+                                <a href="/fabricas/editar?id={{ .ID }}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                                <button type="button" class="btn btn-sm btn-outline-danger">Excluir</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {{ else }}
+                    <tr>
+                        <td colspan="4" class="text-center py-5 text-muted">
+                            <p class="mb-0">Nenhuma fábrica encontrada no sistema.</p>
+                            <small>Clique em "+ Nova Fábrica" para começar.</small>
+                        </td>
+                    </tr>
+                    {{ end }}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        setTimeout(function() {
+            let alertElement = document.querySelector('.alert');
+            if (alertElement) {
+                let bsAlert = new bootstrap.Alert(alertElement);
+                bsAlert.close();
+            }
+        }, 4000);
+    </script>
+
+{{ end }}

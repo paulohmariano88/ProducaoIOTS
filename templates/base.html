@@ -1,0 +1,56 @@
+{{ define "base" }}
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Produção IoT</title>
+    <link rel="stylesheet" href="/static/css/bootstrap.min.css">
+    <style>
+        /* Ajuste para o rodapé ficar sempre embaixo */
+        body { display: flex; flex-direction: column; min-height: 100vh; }
+        main { flex: 1; }
+    </style>
+</head>
+<body class="bg-light">
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/">🏭 IoT PROD</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/">Dashboard</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link text-white" href="/fabricas">Fábricas</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link text-white" href="/postos">Postos</a>
+                    </li>
+                    <li class="nav-item border-start ms-lg-2 ps-lg-3">
+                        <a class="nav-link text-warning fw-bold" href="/relatorios">📊 Relatórios</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container mt-5">
+        {{ template "content" . }}
+    </main>
+
+    <footer class="bg-white border-top py-3 mt-5">
+        <div class="container text-center">
+            <span class="text-muted small">Sistema de Gestão Industrial © 2026</span>
+        </div>
+    </footer>
+
+    <script src="/static/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+{{ end }}
